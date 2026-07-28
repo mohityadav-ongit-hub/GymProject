@@ -22,6 +22,8 @@ urlpatterns = [
     path('about/', views.about, name='about'),
     path('events/', views.events, name='events'),
     path('events/register/', views.event_register, name='event_register'),
+    path('register/payment/<int:payment_id>/', views.register_payment, name='register_payment'),
+    path('register/payment/callback/', views.payment_callback, name='payment_callback'),
 ]
 
 urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)

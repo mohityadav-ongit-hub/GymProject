@@ -10,6 +10,8 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import os
+import dj_database_url
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -20,12 +22,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-dgk%0&@y55z3^3lnw_rg22gh*g4f+(o!qzcv#-!%h^ru#x-2%t"
+SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-dgk%0&@y55z3^3lnw_rg22gh*g4f+(o!qzcv#-!%h^ru#x-2%t")
 
 # SECURITY WARNING: don't run with debug turned on in production!
+DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
 
-
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "*").split(",")
 
 
 # Application definition
@@ -42,6 +44,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -75,14 +78,10 @@ WSGI_APPLICATION = "gym_work.wsgi.application"
 # https://docs.djangoproject.com/en/5.1/ref/settings/#databases
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'Gymdd',  # Updated database name
-        'USER': 'postgres',  # Your PostgreSQL user
-        'PASSWORD': 'MYbeast121',  # Your PostgreSQL password
-        'HOST': 'localhost',  # Or '127.0.0.1'
-        'PORT': '5432',  # Default PostgreSQL port
-    }
+    'default': dj_database_url.config(
+        default='postgresql://postgres:MYbeast121@localhost:5432/Gymdd',
+        conn_max_age=600
+    )
 }
 
 
@@ -124,7 +123,16 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / "static"]  # Where your images are stored, e.g., project/static/images/
 STATIC_ROOT = BASE_DIR / "staticfiles"    # Where collectstatic copies files for production
-DEBUG = True
+
+# Serve static files efficiently in production using WhiteNoise
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.1/ref/settings/#default-auto-field
@@ -133,3 +141,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # myproject/settings.py
 LOGIN_URL = '/login/'
+
+# Razorpay settings
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", 'rzp_test_TB1bHbdYIGTafx')
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", 'NPEdWxkH9MebPU17syVe7GUm')
+
+# Allow Razorpay test bank popups to communicate with localhost
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'

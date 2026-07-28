@@ -1,0 +1,275 @@
+{% extends 'gym_app/base.html' %}
+{% block content %}
+<div class="checkout-container">
+    <div class="checkout-card">
+        <h2 class="checkout-title">Complete Your Payment 💳</h2>
+        
+        {% if error %}
+        <div class="error-section">
+            <p class="error-text">Failed to initialize payment. Please contact support or try again later.</p>
+            <a href="{% url 'home' %}" class="back-home-button">Back to Home 🏠</a>
+        </div>
+        {% else %}
+        
+        <div class="order-summary">
+            <h3>Order Summary</h3>
+            <hr class="divider">
+            <div class="summary-row">
+                <span class="label">Member:</span>
+                <span class="value" id="summary-username">{{ member.user.username }}</span>
+            </div>
+            <div class="summary-row">
+                <span class="label">Plan:</span>
+                <span class="value">{{ member.membership_plan.name }}</span>
+            </div>
+            <div class="summary-row">
+                <span class="label">Duration:</span>
+                <span class="value">{{ member.membership_plan.duration_months }} Month(s)</span>
+            </div>
+            <hr class="divider">
+            
+            {% if member.membership_plan.name == 'Special plan' %}
+            <div class="special-offer-badge">
+                <span>🔥 Special Offer Applied (50% Off included!)</span>
+            </div>
+            {% endif %}
+            
+            <div class="summary-row total-row">
+                <span class="label">Total Amount:</span>
+                <span class="value">₹{{ amount }}</span>
+            </div>
+        </div>
+
+        <button id="rzp-button1" class="pay-button">Pay Now 🚀</button>
+
+        <!-- Hidden Form to submit signature response to callback -->
+        <form action="{% url 'payment_callback' %}" method="POST" id="razorpay-form" style="display: none;">
+            {% csrf_token %}
+            <input type="hidden" name="razorpay_payment_id" id="razorpay_payment_id">
+            <input type="hidden" name="razorpay_order_id" id="razorpay_order_id" value="{{ razorpay_order_id }}">
+            <input type="hidden" name="razorpay_signature" id="razorpay_signature">
+        </form>
+
+        <!-- Debug Logger Section -->
+        <div id="debug-log" style="margin-top: 20px; padding: 10px; background: rgba(255, 0, 0, 0.1); border-radius: 5px; font-size: 0.85em; text-align: left; display: none;">
+            <strong style="color: #ff3333;">Debug Logs:</strong>
+            <ul id="debug-list" style="margin: 5px 0 0 15px; padding: 0; color: #ff9999;">
+            </ul>
+        </div>
+
+        <script>
+            // Helper to log errors to screen
+            function logDebug(message) {
+                var logDiv = document.getElementById('debug-log');
+                logDiv.style.display = 'block';
+                var list = document.getElementById('debug-list');
+                var li = document.createElement('li');
+                li.textContent = message;
+                list.appendChild(li);
+                console.error("[Razorpay Debug]: " + message);
+            }
+
+            window.onerror = function(message, source, lineno, colno, error) {
+                logDebug("JS Error: " + message + " at " + source + ":" + lineno);
+                return false;
+            };
+        </script>
+
+        <script src="https://checkout.razorpay.com/v1/checkout.js" onerror="logDebug('Failed to load Razorpay SDK from checkout.razorpay.com. Check your internet connection or ad-blocker.')"></script>
+        
+        <script>
+            document.addEventListener("DOMContentLoaded", function() {
+                var button = document.getElementById('rzp-button1');
+                button.onclick = function(e){
+                    e.preventDefault();
+                    
+                    if (typeof Razorpay === 'undefined') {
+                        logDebug("Razorpay SDK is not loaded. Cannot initiate payment.");
+                        alert("Razorpay SDK failed to load. Please check your internet connection or disable your ad-blocker.");
+                        return;
+                    }
+
+                    try {
+                        var options = {
+                            "key": "{{ razorpay_key_id }}",
+                            "amount": {{ amount_in_paise }}, // Passed as numeric integer
+                            "currency": "INR",
+                            "name": "Titan Fitness Gym",
+                            "description": "Membership Plan: {{ member.membership_plan.name }}",
+                            "order_id": "{{ razorpay_order_id }}",
+                            "handler": function (response){
+                                document.getElementById('razorpay_payment_id').value = response.razorpay_payment_id;
+                                document.getElementById('razorpay_signature').value = response.razorpay_signature;
+                                document.getElementById('razorpay-form').submit();
+                            },
+                            "prefill": {
+                                "name": "{{ member.user.username|escapejs }}",
+                                "email": "{{ member.user.email|escapejs }}",
+                                "contact": "{{ member.phone|escapejs }}"
+                            },
+                            "theme": {
+                                "color": "#ff6600"
+                            },
+                            "modal": {
+                                "ondismiss": function(){
+                                    logDebug("Payment modal closed by user.");
+                                }
+                            }
+                        };
+                        var rzp1 = new Razorpay(options);
+                        rzp1.on('payment.failed', function (response){
+                            logDebug("Payment Failed Event: " + response.error.description + " (Code: " + response.error.code + ")");
+                            alert("Payment Failed! " + response.error.description);
+                        });
+                        rzp1.open();
+                    } catch(err) {
+                        logDebug("Modal Launch Error: " + err.message);
+                    }
+                }
+            });
+        </script>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+    .checkout-container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: calc(100vh - 60px);
+        padding: 20px;
+        background: rgba(0, 0, 0, 0.6);
+    }
+
+    .checkout-card {
+        background: rgba(0, 0, 0, 0.8);
+        border-radius: 15px;
+        padding: 40px;
+        width: 100%;
+        max-width: 450px;
+        box-shadow: 0 8px 24px rgba(0, 204, 255, 0.2), 0 0 15px rgba(255, 102, 0, 0.3);
+        text-align: center;
+        border: 2px solid #00ccff;
+        animation: slideUp 1s ease-out;
+        font-family: 'Bookman Old Style', serif;
+    }
+
+    .checkout-title {
+        font-family: 'Garamond', 'Bookman Old Style', serif;
+        font-size: 2.2em;
+        color: #00ccff;
+        text-transform: uppercase;
+        margin-bottom: 25px;
+        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.7), 0 0 8px rgba(0, 204, 255, 0.7);
+    }
+
+    .order-summary {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 30px;
+        text-align: left;
+    }
+
+    .order-summary h3 {
+        margin-top: 0;
+        font-family: 'Orbitron', sans-serif;
+        color: #ff6600;
+        text-shadow: 0 0 5px rgba(255, 102, 0, 0.7);
+    }
+
+    .divider {
+        border: 0;
+        height: 1px;
+        background: #00ccff;
+        margin: 15px 0;
+    }
+
+    .summary-row {
+        display: flex;
+        justify-content: space-between;
+        margin: 10px 0;
+        font-size: 1.1em;
+        color: #fff;
+    }
+
+    .summary-row .label {
+        color: #ccc;
+    }
+
+    .summary-row .value {
+        font-weight: bold;
+    }
+
+    .special-offer-badge {
+        background: linear-gradient(to right, #ff6600, #ff8800);
+        color: #fff;
+        padding: 8px;
+        border-radius: 5px;
+        font-weight: bold;
+        text-align: center;
+        font-size: 0.95em;
+        margin: 15px 0;
+        box-shadow: 0 0 10px rgba(255, 102, 0, 0.5);
+    }
+
+    .total-row {
+        font-size: 1.3em;
+        color: #00ccff;
+        text-shadow: 0 0 5px rgba(0, 204, 255, 0.5);
+        margin-top: 15px;
+    }
+
+    .pay-button {
+        background: #ff6600;
+        color: #fff;
+        border: none;
+        padding: 15px 40px;
+        border-radius: 8px;
+        font-size: 1.3em;
+        font-weight: bold;
+        cursor: pointer;
+        transition: background 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+        font-family: 'Gothic A1', sans-serif;
+        width: 100%;
+        box-shadow: 0 4px 15px rgba(255, 102, 0, 0.4);
+    }
+
+    .pay-button:hover {
+        background: #ff8800;
+        transform: translateY(-2px);
+        box-shadow: 0 6px 20px rgba(255, 102, 0, 0.6);
+    }
+
+    .error-section {
+        padding: 20px;
+    }
+
+    .error-text {
+        color: #ff3333;
+        font-size: 1.1em;
+        margin-bottom: 20px;
+    }
+
+    .back-home-button {
+        background: #00ced1;
+        color: #fff;
+        text-decoration: none;
+        padding: 12px 25px;
+        border-radius: 5px;
+        display: inline-block;
+        font-size: 1.1em;
+        transition: background 0.3s ease;
+    }
+
+    .back-home-button:hover {
+        background: #00b7eb;
+    }
+
+    @keyframes slideUp {
+        from { transform: translateY(20px); opacity: 0; }
+        to { transform: translateY(0); opacity: 1; }
+    }
+</style>
+{% endblock %}

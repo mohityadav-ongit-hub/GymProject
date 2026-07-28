@@ -7,6 +7,9 @@ from django.contrib.auth.hashers import make_password
 from .models import Member, MembershipPlan, Payment, FreeTrial
 from .forms import CustomUserCreationForm, MembershipPlanForm, MemberPlanForm, PaymentForm, AgeForm, AdminLoginForm, FreeTrialForm
 from datetime import timedelta, date
+from django.views.decorators.csrf import csrf_exempt
+from django.conf import settings
+import razorpay
 
 def home_view(request):
     return render(request, 'gym_app/base.html')
@@ -207,23 +210,22 @@ def register(request):
             form = CustomUserCreationForm(request.POST)
             if form.is_valid():
                 user = form.save()
-                try:
-                    special_plan = MembershipPlan.objects.get(name='Special plan')
-                    membership_expiry = date.today() + timedelta(days=special_plan.duration_months * 30)
-                except MembershipPlan.DoesNotExist:
-                    special_plan = None
-                    membership_expiry = None
-                    messages.error(request, 'Special Plan not found. No plan assigned.')
-                Member.objects.create(
+                selected_plan = form.cleaned_data['membership_plan']
+                member = Member.objects.create(
                     user=user,
                     phone=form.cleaned_data['phone'],
                     date_of_birth=form.cleaned_data['date_of_birth'],
                     address=form.cleaned_data['address'],
-                    membership_plan=special_plan,
-                    membership_expiry=membership_expiry
+                    membership_plan=selected_plan,
+                    membership_expiry=None  # Set to None until payment is confirmed
                 )
-                messages.success(request, 'Registration successful!')
-                return redirect('login')
+                payment = Payment.objects.create(
+                    member=member,
+                    amount=selected_plan.price,
+                    status='Pending'
+                )
+                messages.success(request, 'Registration successful! Please complete your payment.')
+                return redirect('register_payment', payment_id=payment.id)
             else:
                 for field, errors in form.errors.items():
                     for error in errors:
@@ -244,3 +246,77 @@ def event_register(request):
     # Add logic to handle registration (e.g., save to database, show form)
     context = {'event': event}
     return render(request, 'gym_app/event_register.html', context)
+
+def register_payment(request, payment_id):
+    payment = get_object_or_404(Payment, id=payment_id)
+    if payment.status == 'Completed':
+        messages.info(request, "This payment has already been completed.")
+        return redirect('login')
+
+    client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+    amount_in_paise = int(payment.amount * 100)
+    
+    try:
+        order_data = {
+            "amount": amount_in_paise,
+            "currency": "INR",
+            "payment_capture": "1"
+        }
+        razorpay_order = client.order.create(data=order_data)
+        payment.order_id = razorpay_order['id']
+        payment.save()
+    except Exception as e:
+        messages.error(request, f"Error initializing payment with Razorpay: {str(e)}")
+        return render(request, 'gym_app/payment_checkout.html', {'payment': payment, 'error': True})
+
+    context = {
+        'payment': payment,
+        'razorpay_order_id': razorpay_order['id'],
+        'razorpay_key_id': settings.RAZORPAY_KEY_ID,
+        'amount': payment.amount,
+        'amount_in_paise': amount_in_paise,
+        'member': payment.member,
+        'error': False
+    }
+    return render(request, 'gym_app/payment_checkout.html', context)
+
+@csrf_exempt
+def payment_callback(request):
+    if request.method == "POST":
+        try:
+            payment_id = request.POST.get('razorpay_payment_id', '')
+            order_id = request.POST.get('razorpay_order_id', '')
+            signature = request.POST.get('razorpay_signature', '')
+            
+            client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+            params_dict = {
+                'razorpay_order_id': order_id,
+                'razorpay_payment_id': payment_id,
+                'razorpay_signature': signature
+            }
+            client.utility.verify_payment_signature(params_dict)
+            
+            payment = get_object_or_404(Payment, order_id=order_id)
+            payment.status = 'Completed'
+            payment.razorpay_payment_id = payment_id
+            payment.save()
+            
+            member = payment.member
+            duration = member.membership_plan.duration_months
+            member.membership_expiry = date.today() + timedelta(days=duration * 30)
+            member.save()
+            
+            messages.success(request, f"Payment successful! Welcome to Titan Fitness, {member.user.username}.")
+            return redirect('login')
+        except Exception as e:
+            order_id = request.POST.get('razorpay_order_id', '')
+            if order_id:
+                try:
+                    payment = Payment.objects.get(order_id=order_id)
+                    payment.status = 'Failed'
+                    payment.save()
+                except Payment.DoesNotExist:
+                    pass
+            messages.error(request, f"Payment verification failed: {str(e)}")
+            return redirect('home')
+    return redirect('home')

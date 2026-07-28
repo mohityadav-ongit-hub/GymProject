@@ -22,10 +22,17 @@ class CustomUserCreationForm(UserCreationForm):
         widget=forms.EmailInput(attrs={'placeholder': 'Enter email', 'class': 'form-input'}),
         error_messages={'required': 'Email is required.'}
     )
+    membership_plan = forms.ModelChoiceField(
+        queryset=MembershipPlan.objects.all(),
+        required=True,
+        empty_label="Select a Membership Plan",
+        widget=forms.Select(attrs={'class': 'form-input'}),
+        error_messages={'required': 'Please select a membership plan.'}
+    )
 
     class Meta(UserCreationForm.Meta):
         model = User
-        fields = ['username', 'email', 'password1', 'password2', 'phone', 'date_of_birth', 'address']
+        fields = ['username', 'email', 'password1', 'password2', 'phone', 'date_of_birth', 'address', 'membership_plan']
         widgets = {
             'username': forms.TextInput(attrs={'placeholder': 'Enter username', 'class': 'form-input'}),
             'password1': forms.PasswordInput(attrs={'placeholder': 'Enter password', 'class': 'form-input'}),

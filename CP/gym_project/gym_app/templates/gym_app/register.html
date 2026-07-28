@@ -69,6 +69,14 @@
                     <p class="error-text">{{ form.address.errors.as_text }}</p>
                 {% endif %}
             </div>
+            <div class="input-group">
+                {{ form.membership_plan.label_tag }}
+                {{ form.membership_plan }}
+                <i class="fas fa-dumbbell input-icon"></i>
+                {% if form.membership_plan.errors %}
+                    <p class="error-text">{{ form.membership_plan.errors.as_text }}</p>
+                {% endif %}
+            </div>
             <button type="submit" class="register-button">Register 🚀</button>
         </form>
         <p class="back-link">
